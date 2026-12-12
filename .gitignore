@@ -1,0 +1,32 @@
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig
+.kube/
+.aws/
+.azure/
+
+# Dependencies and generated files
+node_modules/
+dist/
+coverage/
+*.log
+*.tmp
+
+# Local editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Temporary archives and Terraform state
+*.tar
+*.zip
+*.tfstate
+*.tfstate.*
+
+# Unrelated local tooling
+.github/modernize/
