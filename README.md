@@ -8,11 +8,19 @@ A secure Kubernetes environment requires multiple layers of protection covering 
 
 This project demonstrates a practical, layered approach to Kubernetes security using open-source DevSecOps tools.
 
-The lab uses **OWASP Juice Shop**, an intentionally vulnerable web application, as the application workload. Instead of building a simple demonstration container, the project uses a real e-commerce-style application with product listings, images, user authentication, shopping baskets and application APIs.
+The lab uses **OWASP Juice Shop**, an intentionally vulnerable web application, as its application workload. Instead of building a simple demonstration container, the project uses a real e-commerce-style application with product listings, images, user authentication, shopping baskets and application APIs.
 
 The application runs locally inside Minikube. The security configurations, implementation files, test procedures, scan reports and documentation are maintained in this GitHub project.
 
 The objective is to understand not only how to configure security tools, but also why each security control is needed, how it works, how to test it and how to verify its effectiveness.
+
+### Application Preview
+
+The lab uses OWASP Juice Shop as its application workload.
+
+![OWASP Juice Shop storefront](screenshots/10-juice-shop-storefront.png)
+
+The application runs locally through Minikube and is accessed using Kubernetes port-forwarding.
 
 ## 2. Project Goals
 
@@ -36,11 +44,11 @@ Tekton Pipelines will be used as the Kubernetes-native CI/CD execution engine.
 
 The intended workflow is:
 
-- GitHub: source code and configuration management.
-- Tekton: pipeline execution and automation.
-- Trivy: image vulnerability scanning.
-- Cosign: image signing and verification.
-- Kyverno: admission policy enforcement.
+- **GitHub:** Source code and configuration management.
+- **Tekton:** Pipeline execution and automation.
+- **Trivy:** Image vulnerability scanning.
+- **Cosign:** Image signing and verification.
+- **Kyverno:** Admission policy enforcement.
 
 Additional Tekton components may be introduced as the project develops.
 
@@ -100,7 +108,7 @@ Developer Workstation
        Docker
         |
         |
-     Minikube
+      Minikube
    Kubernetes v1.37
         |
         |
@@ -112,10 +120,10 @@ Developer Workstation
         |                       |
         +-----------------------+
                     |
-             Local port-forward
+              Local port-forward
                     |
-             Browser
-          http://localhost:3001
+                 Browser
+             localhost:3001
 ```
 
 The browser accesses the application through a local port-forward. The Service remains a ClusterIP service inside Kubernetes.
@@ -175,6 +183,8 @@ Check the cluster nodes:
 ```bash
 kubectl get nodes -o wide
 ```
+
+![Minikube node status](screenshots/3-kubectl-get-nodes.png)
 
 Check cluster resources:
 
@@ -272,9 +282,17 @@ Open:
 http://localhost:8081
 ```
 
+The following screenshots document the initial local connectivity checks.
+
+![Localhost curl test](screenshots/1-localhost-curl.png)
+
+![Localhost website](screenshots/2-localhost-website.png)
+
 This Nginx workload is a baseline connectivity exercise. OWASP Juice Shop is the primary application used for the security lab.
 
 ### 6.2 Create the Juice Shop namespace
+
+Create the namespace using an idempotent command:
 
 ```bash
 kubectl create namespace juice-shop --dry-run=client -o yaml | kubectl apply -f -
@@ -286,7 +304,29 @@ Verify:
 kubectl get namespaces
 ```
 
-### 6.3 Deploy Juice Shop
+![Juice Shop namespace](screenshots/4-namespace.png)
+
+### 6.3 Check cluster resources and Metrics Server
+
+Check available cluster resources:
+
+```bash
+kubectl top nodes
+```
+
+The Metrics Server is used to provide resource metrics to Kubernetes.
+
+The following screenshots record the Metrics Server and cluster resource checks performed during the lab setup.
+
+![Enable Metrics Server and check available resources](screenshots/5-enable-metrics-server-and-check-available-resources.png)
+
+![Metrics Server logs](screenshots/6-1-check-metrics-server-logs.png)
+
+![Metrics Server logs](screenshots/6-2-check-metrics-server-logs.png)
+
+![Kubernetes Pods](screenshots/6-3-kubectl-get-pods.png)
+
+### 6.4 Deploy Juice Shop
 
 Manifest:
 
@@ -320,14 +360,9 @@ Check the Pod:
 kubectl get pods -n juice-shop -o wide
 ```
 
-Check the image and immutable image ID:
+![Create and apply the Juice Shop deployment](screenshots/7-create-and-apply-the-juice-shop-deployment.png)
 
-```bash
-kubectl get pods -n juice-shop \
-  -o jsonpath='{.items[0].spec.containers[0].image}{"\n"}{.items[0].status.containerStatuses[0].imageID}{"\n"}'
-```
-
-### 6.4 Create the Juice Shop Service
+### 6.5 Create the Juice Shop Service
 
 Manifest:
 
@@ -353,7 +388,9 @@ Verify:
 kubectl get services -n juice-shop
 ```
 
-### 6.5 Access the application
+![Create a Kubernetes Service](screenshots/8-create-a-kubernetes-service.png)
+
+### 6.6 Access the application
 
 Use local port-forwarding:
 
@@ -369,6 +406,12 @@ http://localhost:3001
 
 Keep the port-forward terminal running while accessing the website.
 
+![Juice Shop website](screenshots/9-juice-shop-website.png)
+
+The application storefront is shown below.
+
+![OWASP Juice Shop storefront](screenshots/10-juice-shop-storefront.png)
+
 Stop port-forwarding with:
 
 ```text
@@ -380,6 +423,8 @@ To access the application again, start the port-forward command in a terminal.
 ## 7. Container Image Inspection
 
 Before applying image security controls, the original application image was inspected.
+
+### Inspect the Juice Shop image
 
 Check images available inside Minikube:
 
@@ -393,11 +438,19 @@ Inspect the Juice Shop image metadata:
 minikube ssh -- sudo crictl inspecti docker.io/bkimminich/juice-shop@sha256:4ad6595d7d2163136f8e54aaf6a38dea37aa1d470f46cd4da1160e659f6ccccd | head -80
 ```
 
+The following screenshots document the image inspection process.
+
+![Inspect the Juice Shop image](screenshots/11-inspect-the-juice-shop-image.png)
+
+![Measure the original image size](screenshots/12-measure-the-original-image-size.png)
+
+![Inspect the existing image metadata](screenshots/13-inspect-the-existing-image-metadata.png)
+
 Check the image used by the running Pod:
 
 ```bash
 kubectl get pods -n juice-shop \
-  -o jsonpath='{.items[0].status.containerStatuses[0].imageID}{"\n"}'
+  -o jsonpath='{.items[0].spec.containers[0].image}{"\n"}{.items[0].status.containerStatuses[0].imageID}{"\n"}'
 ```
 
 The image digest recorded during the baseline scan was:
@@ -459,6 +512,10 @@ Check the version:
 trivy --version
 ```
 
+The original Trivy installation and scanning process are documented in the following screenshots.
+
+![Trivy scan of the original image](screenshots/14-trivy-scan-the-original-image.png)
+
 ### Update the vulnerability database
 
 ```bash
@@ -466,6 +523,53 @@ trivy image --download-db-only
 ```
 
 This downloads the vulnerability database required for scanning.
+
+![Update Trivy vulnerability database](screenshots/15-update-trivys-vulnerability-database.png)
+
+### Install and verify Trivy 0.77.0
+
+The installation and version verification steps are recorded below.
+
+![Download, remove, install and verify Trivy 0.77.0](screenshots/16-download-remove-install-verify-trivy-0.77.0.png)
+
+### Refresh the vulnerability database
+
+```bash
+trivy image --download-db-only
+```
+
+![Refresh the vulnerability database](screenshots/17-refresh-the-vulnerability-database.png)
+
+### Prepare the exact Juice Shop image for scanning
+
+The scan uses the exact image artifact identified by its immutable digest.
+
+![Prepare the exact Juice Shop image for scanning](screenshots/18-prepare-the-exact-juice-shop-image-for-scanning.png)
+
+### Export the original Juice Shop image
+
+The original image was exported during the preparation and inspection process.
+
+![Export the original Juice Shop image](screenshots/19-export-the-original-juice-shop-image.png)
+
+### Verify the image inside Minikube
+
+Check the image available in the Minikube container runtime:
+
+```bash
+minikube ssh -- sudo crictl images
+```
+
+![Image present inside Minikube](screenshots/20-image-present-inside-minikube.png)
+
+### Identify the exact running image digest
+
+```bash
+kubectl get pods -n juice-shop \
+  -o jsonpath='{.items[0].status.containerStatuses[0].imageID}{"\n"}'
+```
+
+![Identify the exact running image digest](screenshots/21-identify-the-exact-running-image-digest.png)
 
 ### Run the baseline scan
 
@@ -489,6 +593,8 @@ Command explanation:
 | `--format table` | Display a readable table |
 | Image digest | Identify the exact image being scanned |
 
+![Scan the original Juice Shop image](screenshots/22-scan-the-original-juice-shop-image.png)
+
 ### Baseline scan findings
 
 The scan identified the following HIGH and CRITICAL findings:
@@ -497,7 +603,7 @@ The scan identified the following HIGH and CRITICAL findings:
 |---|---:|
 | Debian 13.8 operating system packages | 1 |
 | Node.js application dependencies | 61 |
-| Total | 62 |
+| **Total** | **62** |
 
 Severity distribution:
 
@@ -505,7 +611,7 @@ Severity distribution:
 |---|---:|
 | HIGH | 52 |
 | CRITICAL | 10 |
-| Total | 62 |
+| **Total** | **62** |
 
 These numbers represent the selected HIGH and CRITICAL severity filter. They do not represent every vulnerability at every severity.
 
@@ -537,6 +643,8 @@ Check the generated report:
 ```bash
 ls -lh reports/juice-shop-original.json
 ```
+
+![Save the baseline report](screenshots/23-save-the-baseline-report.png)
 
 ### Verify the JSON report
 
@@ -570,6 +678,8 @@ Target: Node.js
 Type: node-pkg
 Vulnerabilities: 61
 ```
+
+![Verify the report contents](screenshots/24-verify-the-report-contents.png)
 
 ### Baseline artifact
 
@@ -651,6 +761,10 @@ deployment.apps/juice-shop configured (server dry run)
 
 A server-side dry run validates the manifest through the Kubernetes API server without persisting the changes.
 
+The deployment YAML validation and security configuration changes are documented below.
+
+![Update the deployment YAML and validate the Kubernetes manifest](screenshots/25-update-the-deployment-yaml-validate-the-kubernetes-manifest.png)
+
 ### Apply the security configuration
 
 ```bash
@@ -675,6 +789,8 @@ Verified Pod state:
 READY   STATUS
 1/1     Running
 ```
+
+![Apply security settings and verify rollout](screenshots/26-apply-the-security-settings-and-rollout-.png)
 
 ### Verify the configured security contexts
 
@@ -718,6 +834,8 @@ Gid:    65532   65532   65532   65532
 
 This confirms that the running application process has UID 65532 and GID 65532.
 
+![Check Pod status and verify the actual process UID](screenshots/27-check-pod-status-verify-the-actual-process-uid.png)
+
 ### Current verification status
 
 | Control | Status |
@@ -730,6 +848,12 @@ This confirms that the running application process has UID 65532 and GID 65532.
 | All Linux capabilities dropped | Configured |
 
 The actual process identity was verified. The remaining security restrictions have been configured but have not yet been independently tested individually.
+
+### Validate Kubernetes YAML files
+
+The Kubernetes manifests were also validated as part of the deployment preparation.
+
+![Validate all Kubernetes YAML files](screenshots/28-validate-all-kubernetes-yaml-files.png)
 
 ## 10. Troubleshooting Notes
 
@@ -844,7 +968,11 @@ The project is being developed in stages. A security layer is marked complete on
 
 ## 12. Git and GitHub Workflow
 
-The local Git repository has been initialized.
+The project source code, Kubernetes manifests, documentation and scan reports are maintained in Git.
+
+GitHub repository:
+
+https://github.com/withmalathi/kubernetes-defense-in-depth
 
 Primary branch:
 
@@ -852,19 +980,7 @@ Primary branch:
 main
 ```
 
-Initialize a Git repository:
-
-```bash
-git init
-```
-
-Rename the default branch:
-
-```bash
-git branch -M main
-```
-
-Check repository status:
+### Check repository status
 
 ```bash
 git status
@@ -876,31 +992,41 @@ Check changed files:
 git status --short
 ```
 
-Stage files:
+### Review changes
 
 ```bash
-git add README.md application/ reports/ .gitignore
+git diff
 ```
 
-Review the staged changes:
+### Stage the updated README
+
+```bash
+git add README.md
+```
+
+Review staged changes:
 
 ```bash
 git diff --cached
 ```
 
-Create a commit:
+### Commit changes
 
 ```bash
-git commit -m "Add Kubernetes security lab foundation and Trivy baseline"
+git commit -m "Update project documentation and add screenshots"
 ```
 
-Check commit history:
+### Push changes to GitHub
+
+```bash
+git push origin main
+```
+
+### Check commit history
 
 ```bash
 git log --oneline
 ```
-
-The remote GitHub repository will be connected after it is created.
 
 Do not commit credentials, private keys, access tokens, local environment files or confidential information.
 
